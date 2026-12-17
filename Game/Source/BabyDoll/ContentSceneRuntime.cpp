@@ -31,6 +31,7 @@
 #include "OrbitCameraComponent.h"
 #include "HandInventoryComponent.h"
 #include "ObjectSoundComponent.h"
+#include "ObjectSoundRings.h"
 #include "VoxelDollComponent.h"
 #include "LevelScenario.h"
 #include "LureMotion.h"
@@ -1390,13 +1391,15 @@ void BabyDollApplication::UpdateContentAudio()
 				if (found->second)
 				{
 					system->SetSoundLocation(*found->second, i.transform.position);
+					// 설정의 효과음 볼륨을 재생 중에도 따른다.
+					system->SetSoundVolume(*found->second, i.volume * audio.GetEffectsVolume());
 				}
 				continue;
 			}
 			if (auto clip = AssetManager::Get().LoadAudioClip(i.asset))
 			{
 				contentScene->sounds[i.id] = system->PlaySoundAtLocation(clip, i.transform.position,
-					{ .volume = i.volume, .isLooping = i.looping, .group = world->GetSoundGroup() },
+					{ .volume = i.volume * audio.GetEffectsVolume(), .isLooping = i.looping, .group = world->GetSoundGroup() },
 					{ .minDistanceCm = i.minDistance, .maxDistanceCm = i.maxDistance });
 			}
 		}
@@ -1550,7 +1553,10 @@ Vector3 ContentInteractionPoint(const ContentGameplayBinding& binding, const Vec
 }
 bool ContentInteractionDelegated(const ContentSceneState& scene, const ContentGameplayBinding& binding)
 {
-	if (!binding.door || binding.item.openedBy.empty()) { return false; }
+	if (!binding.door) { return false; }
+	// 배치된 상태(열림/닫힘) 그대로 두는 문. 플레이어가 열고 닫을 수 없고 상호작용 문구도 뜨지 않는다(벨트 하차장).
+	if (binding.item.role == "fixedDoor") { return true; }
+	if (binding.item.openedBy.empty()) { return false; }
 	for (const auto& other : scene.gameplay)
 	{
 		if (&other != &binding && other.item.enabled && !other.destroyed && other.item.designID == binding.item.openedBy) { return true; }
@@ -1693,8 +1699,63 @@ bool BabyDollApplication::ReleaseLure()
 	return false;
 }
 
+// 유리(Glass Tile, 깨진 유리 패치 glassArt) 위에서 움직이는 동안 한 걸음(dollStrideLength)마다
+// 유리 밟는 소리를 내고(ObjectSounds의 glass/Step: 스티치가 듣는 반경), 멈추면 소리도 멈춘다.
+// 겹친 유리(지하의 타일+패치)는 한 걸음에 한 번만 낸다. 소리가 퍼지는 범위는 노란 링으로 그린다.
+void BabyDollApplication::StepGlassWalking(float dt)
+{
+	if (!contentScene || dt <= 0.0f) { return; }
+	const Vector3 position = player->GetPosition();
+	const PlayerMode mode = player->GetMode();
+	const ContentGameplayBinding* glass = nullptr;
+	if (mode == PlayerMode::Moving || mode == PlayerMode::Crawling)
+		for (const auto& binding : contentScene->gameplay)
+		{
+			const auto& item = binding.item;
+			if (!item.enabled || binding.destroyed || std::abs(position.y - item.transform.position.y) > 100.0f) { continue; }
+			bool on = false;
+			if (item.behavior == ContentBehavior::GlassTile)
+				on = PrototypeMath::Distance(position, item.transform.position) <= item.interactionRadius;
+			else if (item.role == "glassArt")
+			{
+				// 패치는 기능 오브젝트의 halfExtents 사각형(회전 반영)이다.
+				const Vector3 local = Matrix4x4::CreateFromQuaternion(item.transform.rotation.GetInverse()).TransformPoint(position - item.transform.position);
+				on = std::abs(local.x) <= item.halfExtents.x * item.transform.scale.x && std::abs(local.z) <= item.halfExtents.z * item.transform.scale.z;
+			}
+			// 타일이 패치보다 우선이다(타일에는 자기 소리 반경을 따로 줄 수 있다).
+			if (on && (!glass || (item.behavior == ContentBehavior::GlassTile && glass->item.behavior != ContentBehavior::GlassTile))) { glass = &binding; }
+		}
+	Vector3 moved = position - glassLastPosition;
+	moved.y = 0.0f;
+	glassLastPosition = position;
+	if (!glass) { wasOnGlass = false; return; }
+	const float distance = wasOnGlass ? PrototypeMath::Length(moved) : 0.0f;
+	if (distance > 200.0f) { glassTravel = 0.0f; wasOnGlass = true; return; } // 순간이동(체크포인트 등)
+	const float stride = (std::max)(30.0f, config.dollStrideLength);
+	// 유리에 막 올라선 걸음은 바로 소리 낸다(밟은 순간).
+	if (!wasOnGlass) { glassTravel = player->GetAttemptedSpeed() > 1.0f ? stride : 0.0f; }
+	wasOnGlass = true;
+	glassTravel += distance;
+	const bool moving = distance > 20.0f * dt;
+	if (glassTravel >= stride && moving)
+	{
+		glassTravel = 0.0f;
+		const auto sound = GetContentSoundEvent(ContentBehavior::GlassTile);
+		const float heard = objectSounds->Trigger(glass->item.id, sound->kind, sound->event, position, (std::max)(player->GetAttemptedSpeed(), 1.0f), &glass->item.sound);
+		if (heard > 0.0f)
+		{
+			glassRingRadius = heard;
+			// 걸음 소리 하나에 파동 하나.
+			if (objectRings) { objectRings->Show("glass", position, glassRingRadius, 0.35f, false, true); }
+		}
+	}
+	else if (!moving && glassTravel > stride) { glassTravel = stride; }
+	if (moving && glassRingRadius > 0.0f && objectRings) { objectRings->Show("glass", position, glassRingRadius, 0.35f, false); }
+}
+
 void BabyDollApplication::StepContentGameplay(float dt)
 {
+	StepGlassWalking(dt);
 	if (!contentScene)
 	{
 		return;
@@ -1714,8 +1775,9 @@ void BabyDollApplication::StepContentGameplay(float dt)
 		if ((item.behavior == ContentBehavior::Key || item.behavior == ContentBehavior::Lure) &&
 			!(binding.acquired && inventory->Holds(item.keyID)))
 			root->SetParent(nullptr);
-		if (binding.destroyed && binding.table<0) { transform.scale = {.00001f, .00001f, .00001f}; }
-		if (dt > 0.0f && (item.behavior == ContentBehavior::GlassTile || item.behavior == ContentBehavior::BreakablePot || item.behavior == ContentBehavior::CymbalToy))
+		if (binding.destroyed && binding.table<0 && !KeepsBrokenArt(item.designID)) { transform.scale = {.00001f, .00001f, .00001f}; }
+		// 유리는 StepGlassWalking에서 걸음마다 소리를 낸다.
+		if (dt > 0.0f && (item.behavior == ContentBehavior::BreakablePot || item.behavior == ContentBehavior::CymbalToy))
 		{
 			const auto position = player->GetPosition();
 			const bool touching = std::abs(position.y - item.transform.position.y) < 100.0f
@@ -1724,8 +1786,7 @@ void BabyDollApplication::StepContentGameplay(float dt)
 			{
 				const float speed = player->GetAttemptedSpeed();
 				const auto sound = GetContentSoundEvent(item.behavior);
-				const auto origin = item.behavior == ContentBehavior::GlassTile ? position : item.transform.position;
-				objectSounds->Trigger(item.id, sound->kind, sound->event, origin, speed, &item.sound);
+				objectSounds->Trigger(item.id, sound->kind, sound->event, item.transform.position, speed, &item.sound);
 				if (item.behavior == ContentBehavior::BreakablePot) { binding.acquired = true; }
 			}
 			binding.playerTouching = touching;

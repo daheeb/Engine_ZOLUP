@@ -19,6 +19,9 @@ struct PlayerUi {
   BabyDoll::HudRoot levelFade;
   BabyDoll::HudRoot::Image levelFadeShade;
   BabyDoll::HudRoot::Text levelFadeText;
+  // 함정(파쇄기) 사망: 검은 화면 위 '사망' 제목과 설명. deathShade는 되살아난 뒤 걷히는 암전 값이다.
+  BabyDoll::HudRoot::Text deathTitle, deathText;
+  float deathShade = 0;
   BabyDoll::HudRoot::Image shade;
   BabyDoll::HudRoot::Text title, notice, hint;
   // 메뉴 줄 글자. 설정 화면에서는 rows가 항목 이름, values가 값 칸이다.
@@ -28,9 +31,12 @@ struct PlayerUi {
   BabyDoll::HudRoot::Image tabLine;
   std::array<BabyDoll::HudRoot::Text, 6> keyLabels;
   std::array<BabyDoll::HudRoot::Image, 6> keys;
-  std::array<BabyDoll::HudRoot::Image, 2> sliderTracks, sliderHandles;
+  // 한 탭에 슬라이더가 여러 개일 수 있다(소리 탭: 전체 · 배경음 · 효과음).
+  std::array<BabyDoll::HudRoot::Image, 4> sliderTracks, sliderHandles;
   int screen = 0, selected = 0, context = -1;
   float volume = 1, sensitivity = .1f;
+  // 배경음(음악 버스: 드론 · 추격 음악 · 타이틀)과 그 밖의 효과음 배율. 0~2(200%), 전체 볼륨 아래에서 곱한다.
+  float musicVolume = 1, effectsVolume = 1;
   bool disableAssist = false, loaded = false;
   bool soloControls = false, soloWasd = false;
   // 화면 오른쪽 아래 심박 표시(숫자 · 심전도). 기본은 켜짐.
@@ -45,7 +51,7 @@ struct PlayerUi {
   bool rearCam = false;
   // 스티치 앞의 빨간 불(정면 조명 + 보조 조명). 기본은 꺼짐.
   bool stitchRedLight = false;
-  // 플레이어와 스티치의 털(Characters.json materials의 털 재질). 끄면 모델 원래 재질로 그린다. 기본은 켜짐.
+  // 플레이어와 스티치의 털(각 Art 프리팹이 덮어쓴 재질). 끄면 모델 원래 재질로 그린다. 기본은 켜짐.
   bool playerFur = true, stitchFur = true;
   // 스티치가 테이블·라디오·오리·문을 내려칠 때의 화면 흔들림. 기본은 켜짐.
   bool smashShake = true;
@@ -70,6 +76,8 @@ struct PlayerUi {
   // 창 모드 해상도(가로, 세로 클라이언트 실제 픽셀). 0 × 0은 창 크기를 바꾸지 않는다.
   // 메뉴는 엔진이 알려 주는 모니터 지원 해상도에서 고른다(SettingsMenu::WindowSizes).
   std::array<int, 2> windowSize{0, 0};
+  // 화면 밝기 감마. 1이면 그대로, 클수록 어두운 부분이 밝아진다. 엔진 DisplaySettings::SetDisplayGamma로 넘긴다.
+  float brightness = 1;
   // 예전 설정 파일의 "resolution" 번호가 가리키던 크기다. 읽을 때만 쓴다.
   static constexpr std::array<std::array<int, 2>, 5> LegacyResolutions{
       {{0, 0}, {1280, 720}, {1920, 1080}, {2560, 1440}, {3840, 2160}}};

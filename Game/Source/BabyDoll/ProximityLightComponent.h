@@ -55,7 +55,7 @@ public:
 	/** monsterRoom: 스티치가 있는 방 번호. Room 모드이고 이 조명의 방이 정해졌을 때만 쓴다. */
 	/**
 	 * monsterRoom: 스티치가 있는 방 번호(-1이면 방 밖). Room 모드는 같은 방이면 반응하고, Radius 모드도 서로 다른 방이면 반응하지 않는다.
-	 * darkWhenIdle: 시나리오로 꺼진 조명. 스티치가 범위 밖이면 원래 세기 대신 꺼진 채로 둔다.
+	 * darkWhenIdle: 시나리오로 꺼진 조명(lightoff). 깜빡이지 않을 때 원래 세기 대신 꺼진 채로 둔다. enabled=false와 함께 오면 스티치 곁에서도 꺼져 있다.
 	 */
 	void Step(const Vector3& monster, float deltaTime, bool enabled, const PrototypeConfig& config = {}, int monsterRoom = -1, bool darkWhenIdle = false);
 	void Reset();
@@ -113,12 +113,15 @@ public:
 	 * 없으면 임시 스파크 에셋으로 이 오브젝트에 하나 붙인다(Play 월드 전용). 연결했으면 true.
 	 */
 	bool BindSpark();
+	/** 지난 갱신에서 스파크를 튀겼으면 true를 한 번 돌려준다(스파크 소리용). */
+	bool TakeSparkFired() { const bool fired = sparkFired; sparkFired = false; return fired; }
 
 private:
 	std::uint32_t FlickerSeed() const;
 	ObjectID spark;
 	bool sparks = true;
 	bool sparkLit = true;
+	bool sparkFired = false;
 	bool proximityEnabled=true;
 	void ApplyOutput();
 	/** 깜빡임·소등을 시작하기 전에 조명의 현재 세기를 평소 세기로 잡아 두고, 이후 조명 세기를 이 컴포넌트가 쓴다. */
