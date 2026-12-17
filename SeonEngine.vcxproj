@@ -25,6 +25,7 @@
     <ClCompile Include="Game\Source\BabyDoll\ContentScene.cpp" />
     <ClCompile Include="Game\Source\BabyDoll\ContentSceneRuntime.cpp" />
     <ClCompile Include="Game\Source\BabyDoll\LureMotion.cpp" />
+    <ClCompile Include="Game\Source\BabyDoll\MinigameDifficulty.cpp" />
     <ClCompile Include="Game\Source\BabyDoll\LurePathPreview.cpp" />
     <ClCompile Include="Game\Source\BabyDoll\ObjectSoundRings.cpp" />
     <ClCompile Include="Game\Source\BabyDoll\LureRuntime.cpp" />
@@ -87,6 +88,7 @@
     <ClCompile Include="Engine\Source\Texture\BakedEnvironment.cpp" />
     <ClCompile Include="Engine\Source\Texture\BakedEnvironmentFile.cpp" />
     <ClCompile Include="Engine\Source\Texture\ORMImageBuilder.cpp" />
+    <ClCompile Include="Engine\Source\Texture\TextureCache.cpp" />
     <ClCompile Include="Engine\Source\AssetManager.cpp" />
     <ClCompile Include="Engine\Source\DisplaySettings.cpp" />
     <ClCompile Include="Engine\Source\Engine.cpp" />
@@ -172,6 +174,7 @@
     <ClCompile Include="Engine\Source\Reflection\FieldValue.cpp" />
     <ClCompile Include="Engine\Source\Reflection\TypeRegistry.cpp" />
     <ClCompile Include="Engine\Source\Component\EngineComponentTypes.cpp" />
+    <ClCompile Include="Engine\Source\ComponentTypeIndex.cpp" />
     <ClCompile Include="Engine\Source\GameObject.cpp" />
     <ClCompile Include="Engine\Source\TickFunction.cpp" />
     <ClCompile Include="Engine\Source\GLTF\GLTFLoader.cpp" />
@@ -192,6 +195,7 @@
     <ClCompile Include="Engine\Source\Renderer\FurMaterialFields.cpp" />
     <ClCompile Include="Engine\Source\Renderer\FurRendering.cpp" />
     <ClCompile Include="Engine\Source\Renderer\HakkoResources.cpp" />
+    <ClCompile Include="Engine\Source\Renderer\LocalLightGrid.cpp" />
     <ClCompile Include="Engine\Source\Renderer\PostProcessPasses.cpp" />
     <ClCompile Include="Engine\Source\Renderer\PreComputeSlotAllocator.cpp" />
     <ClCompile Include="Engine\Source\Renderer\TextureRenderTarget2D.cpp" />
@@ -365,6 +369,7 @@
     <ClInclude Include="Engine\Source\Reflection\FieldInfo.h" />
     <ClInclude Include="Engine\Source\Reflection\TypeRegistry.h" />
     <ClInclude Include="Engine\Source\Component\EngineComponentTypes.h" />
+    <ClInclude Include="Engine\Source\ComponentTypeIndex.h" />
     <ClInclude Include="Engine\Source\GameObject.h" />
     <ClInclude Include="Engine\Source\GLTF\GLTFDocument.h" />
     <ClInclude Include="Engine\Source\GLTF\GLTFLoader.h" />
@@ -391,6 +396,7 @@
     <ClInclude Include="Engine\Source\Renderer\ParticleEffectFile.h" />
     <ClInclude Include="Engine\Source\Renderer\ParticleRendering.h" />
     <ClInclude Include="Engine\Source\Renderer\ParticleSettingsFields.h" />
+    <ClInclude Include="Engine\Source\Renderer\LocalLightGrid.h" />
     <ClInclude Include="Engine\Source\Renderer\RenderScene.h" />
     <ClInclude Include="Engine\Source\Renderer\SceneRenderRequest.h" />
     <ClInclude Include="Engine\Source\Renderer\SceneShadowAtlases.h" />
@@ -420,6 +426,7 @@
     <ClInclude Include="Engine\Source\Texture\BakedEnvironment.h" />
     <ClInclude Include="Engine\Source\Texture\BakedEnvironmentFile.h" />
     <ClInclude Include="Engine\Source\Texture\ORMImageBuilder.h" />
+    <ClInclude Include="Engine\Source\Texture\TextureCache.h" />
   </ItemGroup>
   <ItemGroup>
     <None Include="Engine\ThirdParty\RapidJSON\README.md" />
@@ -621,7 +628,7 @@
       <MultiProcessorCompilation Condition="'$(Configuration)|$(Platform)'=='Release|x64'">true</MultiProcessorCompilation>
     </ClCompile>
     <Link>
-      <AdditionalDependencies>d3d12.lib;dxgi.lib;dxguid.lib;ole32.lib;windowscodecs.lib;bcrypt.lib;%(AdditionalDependencies)</AdditionalDependencies>
+      <AdditionalDependencies>d3d11.lib;d3d12.lib;dxgi.lib;dxguid.lib;ole32.lib;windowscodecs.lib;bcrypt.lib;%(AdditionalDependencies)</AdditionalDependencies>
     </Link>
   </ItemDefinitionGroup>
   <Import Project="$(VCTargetsPath)\Microsoft.Cpp.targets" />
@@ -656,6 +663,7 @@
     <ClInclude Include="Game\Source\BabyDoll\BabyDollApplication.h" />
     <ClInclude Include="Game\Source\BabyDoll\ContentSceneState.h" />
     <ClInclude Include="Game\Source\BabyDoll\LureMotion.h" />
+    <ClInclude Include="Game\Source\BabyDoll\MinigameDifficulty.h" />
     <ClInclude Include="Game\Source\BabyDoll\LurePathPreview.h" />
     <ClInclude Include="Game\Source\BabyDoll\ObjectSoundRings.h" />
     <ClInclude Include="Game\Source\BabyDoll\PrototypeMapComponent.h" />
@@ -695,6 +703,8 @@
     <ClInclude Include="Game\Source\BabyDoll\PhysicsProps.h" />
     <ClCompile Include="Game\Source\BabyDoll\LevelTransitionComponent.cpp" />
     <ClInclude Include="Game\Source\BabyDoll\LevelTransitionComponent.h" />
+    <ClCompile Include="Game\Source\BabyDoll\FloorTransitionComponent.cpp" />
+    <ClInclude Include="Game\Source\BabyDoll\FloorTransitionComponent.h" />
     <ClCompile Include="Game\Source\BabyDoll\ProximityLightComponent.cpp" />
     <ClInclude Include="Game\Source\BabyDoll\ProximityLightComponent.h" />
     <ClCompile Include="Game\Source\BabyDoll\RearCameraComponent.cpp" />
@@ -743,6 +753,8 @@
     <ClInclude Include="Game\Source\BabyDoll\WidgetLogic\Menu\GuideView.h" />
     <ClCompile Include="Game\Source\BabyDoll\WidgetLogic\Menu\KeyMappingView.cpp" />
     <ClInclude Include="Game\Source\BabyDoll\WidgetLogic\Menu\KeyMappingView.h" />
+    <ClCompile Include="Game\Source\BabyDoll\WidgetLogic\Menu\CreditsView.cpp" />
+    <ClInclude Include="Game\Source\BabyDoll\WidgetLogic\Menu\CreditsView.h" />
     <ClCompile Include="Game\Source\BabyDoll\WidgetLogic\Menu\MenuListView.cpp" />
     <ClInclude Include="Game\Source\BabyDoll\WidgetLogic\Menu\MenuListView.h" />
     <ClCompile Include="Game\Source\BabyDoll\WidgetLogic\Menu\MenuParts.cpp" />

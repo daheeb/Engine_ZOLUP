@@ -15735,7 +15735,7 @@
 					"targetName": "Trigger",
 					"component": "TriggerContentComponent",
 					"field": "triggerActions",
-					"value": "say|빨간 이머전시 경고등이 돌며 경보가 울린다. 아래층에서 무언가가 울부짖는다"
+					"value": "noise|upper.generator|0|roar_distant\nsay|빨간 이머전시 경고등이 돌며 경보가 울린다. 아래층에서 무언가가 울부짖는다"
 				}, {
 					"target": "d21359c0-ad3f-4a3e-87c6-f68cac4a5eb6",
 					"targetName": "Trigger",
@@ -25522,6 +25522,26 @@
 						"castShadow": false,
 						"rangeCm": 1200.0,
 						"outerConeAngleDegrees": 30.0
+					}
+				}]
+		}, {
+			"id": "0298c88c-4db3-437a-843f-14f5a918df20",
+			"name": "CIN SEQ_CS02_02_ElevatorHead",
+			"components": [{
+					"type": "TransformComponent",
+					"fields": {
+						"position": [0.0, 0.0, 0.0],
+						"rotationQuaternion": [0.0, 0.0, 0.0, 1.0],
+						"scale": [1.0, 1.0, 1.0]
+					}
+				}, {
+					"type": "SequencePlayerComponent",
+					"fields": {
+						"sequence": {
+							"path": "Game/Content/BabyDoll/Cinematic/SEQ_CS02_02_ElevatorHead.sequence.json"
+						},
+						"bindings": [null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null],
+						"autoPlay": false
 					}
 				}]
 		}]

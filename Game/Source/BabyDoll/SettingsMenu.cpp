@@ -24,11 +24,11 @@ const std::vector<Item> &Items(int tab) {
                         Item::FootHint, Item::PlayMode, Item::SoloMove,
                         Item::Guide, Item::ResetDefaults},
       // 화면 모드와 창 모드 해상도. 에디터 Play에서도 보이고 값도 저장되지만 엔진이 에디터 창에는 적용하지 않는다.
-      std::vector<Item>{Item::WindowMode, Item::Resolution, Item::Brightness, Item::HeartMonitor, Item::HeartVisual,
-                        Item::MistakeFlash, Item::RearCam, Item::StitchRedLight,
+      std::vector<Item>{Item::WindowMode, Item::Resolution, Item::Brightness, Item::VSync, Item::HeartMonitor, Item::HeartVisual,
+                        Item::MistakeFlash, Item::RearCam,
                         Item::SmashShake, Item::SoundRingOcclusion},
       std::vector<Item>{Item::Volume, Item::MusicVolume, Item::EffectsVolume, Item::HeartSound},
-      std::vector<Item>{Item::Assist, Item::GodMode, Item::PlayerFur, Item::StitchFur}};
+      std::vector<Item>{Item::MinigameDifficulty, Item::Assist, Item::GodMode, Item::PlayerFur, Item::StitchFur}};
   return tabs[std::clamp(tab, 0, TabCount - 1)];
 }
 int TabOf(Item item) {
@@ -60,12 +60,12 @@ std::string Label(Item item) {
   case Item::Resolution: return "해상도";
   case Item::WindowMode: return "화면 모드";
   case Item::Brightness: return "밝기";
+  case Item::VSync: return "수직 동기화";
   case Item::HeartMonitor: return "심박 표시";
   case Item::HeartVisual: return "심장 시각 효과";
   case Item::HeartSound: return "심장 소리";
   case Item::MistakeFlash: return "발 실수 붉은 화면";
   case Item::RearCam: return "추격 CCTV 화면";
-  case Item::StitchRedLight: return "스티치 빨간 불";
   case Item::PlayerFur: return "플레이어 털";
   case Item::StitchFur: return "스티치 털";
   case Item::SmashShake: return "내려치기 화면 흔들림";
@@ -73,6 +73,7 @@ std::string Label(Item item) {
   case Item::Volume: return "전체 볼륨";
   case Item::MusicVolume: return "배경음 볼륨";
   case Item::EffectsVolume: return "효과음 볼륨";
+  case Item::MinigameDifficulty: return "미니게임 난이도";
   case Item::Assist: return "시연용 도움 기능";
   case Item::GodMode: return "무적 모드 (개발자)";
   }
@@ -115,14 +116,15 @@ std::string Value(const PlayerUi &ui, Item item, bool godMode,
   case Item::HeartSound: return OnOff(ui.heartSound);
   case Item::MistakeFlash: return OnOff(ui.mistakeFlash);
   case Item::RearCam: return OnOff(ui.rearCam);
-  case Item::StitchRedLight: return OnOff(ui.stitchRedLight);
   case Item::PlayerFur: return OnOff(ui.playerFur);
   case Item::StitchFur: return OnOff(ui.stitchFur);
+  case Item::VSync: return OnOff(ui.vsync);
   case Item::SmashShake: return OnOff(ui.smashShake);
   case Item::SoundRingOcclusion: {
     constexpr const char *styles[] = {"점선", "흐린 윤곽", "점 입자", "기본 (벽 뒤 숨김)"};
     return styles[std::clamp(ui.soundRingOcclusion, 0, 3)];
   }
+  case Item::MinigameDifficulty: return ui.easyMinigame ? "쉬움" : "보통";
   case Item::Assist: return OnOff(!ui.disableAssist);
   case Item::GodMode: return OnOff(godMode);
   }
@@ -186,13 +188,14 @@ bool Step(PlayerUi &ui, Item item, int sign) {
   case Item::HeartSound: ui.heartSound = !ui.heartSound; return true;
   case Item::MistakeFlash: ui.mistakeFlash = !ui.mistakeFlash; return true;
   case Item::RearCam: ui.rearCam = !ui.rearCam; return true;
-  case Item::StitchRedLight: ui.stitchRedLight = !ui.stitchRedLight; return true;
   case Item::PlayerFur: ui.playerFur = !ui.playerFur; return true;
   case Item::StitchFur: ui.stitchFur = !ui.stitchFur; return true;
+  case Item::VSync: ui.vsync = !ui.vsync; return true;
   case Item::SmashShake: ui.smashShake = !ui.smashShake; return true;
   case Item::SoundRingOcclusion:
     ui.soundRingOcclusion = (ui.soundRingOcclusion + (sign < 0 ? 3 : 1)) % 4;
     return true;
+  case Item::MinigameDifficulty: ui.easyMinigame = !ui.easyMinigame; return true;
   case Item::Assist: ui.disableAssist = !ui.disableAssist; return true;
   case Item::Resolution: {
     const auto sizes = WindowSizes();
@@ -231,6 +234,8 @@ void ApplyDisplay(const PlayerUi &ui, bool loading) {
     return;
   // 범위는 읽기와 메뉴에서 맞춰 두므로 거절되지 않는다.
   display->SetDisplayGamma(ui.brightness);
+  // 에디터 Play에서는 엔진이 값만 남기고 에디터 창은 꺼진 채로 둔다.
+  display->SetVSyncEnabled(ui.vsync);
   // 해상도를 먼저 넘겨 창 모드로 바뀔 때 바로 그 크기가 된다.
   display->SetWindowedResolution(ui.windowSize[0], ui.windowSize[1]);
   // 화면 모드는 고른 값이 바뀔 때만 창에 적용해 F11 전환을 설정 저장마다 되돌리지 않는다.
@@ -255,38 +260,17 @@ void ResetDefaults(PlayerUi &ui) {
   ui.windowSize = defaults.windowSize;
   ui.borderlessWindow = defaults.borderlessWindow;
   ui.brightness = defaults.brightness;
+  ui.vsync = defaults.vsync;
   ui.heartMonitor = defaults.heartMonitor;
   ui.heartVisual = defaults.heartVisual;
   ui.heartSound = defaults.heartSound;
   ui.mistakeFlash = defaults.mistakeFlash;
   ui.rearCam = defaults.rearCam;
-  ui.stitchRedLight = defaults.stitchRedLight;
   ui.playerFur = defaults.playerFur;
   ui.stitchFur = defaults.stitchFur;
   ui.smashShake = defaults.smashShake;
   ui.soundRingOcclusion = defaults.soundRingOcclusion;
   ui.disableAssist = defaults.disableAssist;
-}
-int TabAt(Vector2 p) {
-  for (int tab = 0; tab < TabCount; ++tab) {
-    const float x = TabX + tab * TabStep;
-    if (p.x >= x - 12 && p.x < x + TabWidth && p.y >= TabY - 10 &&
-        p.y < TabY + 52)
-      return tab;
-  }
-  return -1;
-}
-int RowAt(Vector2 p, int count) {
-  if (p.x < RowX - 20 || p.x > RowX + RowWidth || p.y < RowY - 8)
-    return -1;
-  const int row = int((p.y - (RowY - 8)) / RowStep);
-  return row < count ? row : -1;
-}
-std::optional<float> SliderAt(Vector2 p, int row) {
-  const float y = RowY + row * RowStep + 16;
-  if (p.x < ValueX - 12 || p.x > ValueX + SliderWidth + 12 || p.y < y - 16 ||
-      p.y > y + 24)
-    return std::nullopt;
-  return std::clamp((p.x - ValueX) / SliderWidth, 0.f, 1.f);
+  ui.easyMinigame = defaults.easyMinigame;
 }
 } // namespace SettingsMenu

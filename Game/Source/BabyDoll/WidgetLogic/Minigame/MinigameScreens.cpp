@@ -1,6 +1,8 @@
 #include "MinigameScreens.h"
 #include "../../BabyDollApplication.h"
 #include "../../GameKeyBindings.h"
+#include "../../MinigameDifficulty.h"
+#include "../../PlayerUi.h"
 #include "Input/InputState.h"
 #include "Input/Key.h"
 #include <algorithm>
@@ -29,14 +31,13 @@ bool MinigameScreens::CloseAt(const Vector2 &absolute) const {
 
 // 메인 연결: 게임 상태에서 이번 프레임 화면 값을 채운다. 규칙은 바꾸지 않는다.
 // 발전기 커서(s.cursor)만 여기서 쓴다. 옛 화면이 하던 일을 그대로 옮긴 것이다.
-bool BabyDollApplication::UpdateMinigameScreens(const InputState &input, float elapsed) {
+void BabyDollApplication::UpdateMinigameScreens(const InputState &input, float elapsed) {
   using namespace BabyDoll::WidgetLogic;
   MinigameFrame frame;
   auto &s = *levelScenario;
   const auto &m = s.mini;
   const auto *item = s.readID.empty() ? nullptr : s.Find(s.readID);
-  // 개발자 도구의 '옛 미니게임 화면'을 켜면 새 화면을 모두 내린다.
-  if (item && !legacyMinigameUi)
+  if (item)
     frame.mode = m.mode;
   // 취소 버튼: 마우스 왼쪽으로 누르면 Esc와 같다(메뉴 "Esc 닫기"와 같은 방식).
   // 지난 프레임 배치로 판정하므로 연 첫 프레임은 건너뛴다.
@@ -56,10 +57,12 @@ bool BabyDollApplication::UpdateMinigameScreens(const InputState &input, float e
         s.intents.push_back("close");
         break;
       }
+  // 설정 '미니게임 난이도'를 반영한 값. 규칙(StepScenario)과 같은 함수다.
+  const bool easy = playerUi && playerUi->easyMinigame;
   if (frame.mode == "convpanel") {
     auto &c = frame.conveyor;
     c.mini = &m;
-    c.secondsLeft = m.running ? (std::max)(0.f, m.time) : item->mechanismSeconds;
+    c.secondsLeft = m.running ? (std::max)(0.f, m.time) : LevelDesign::TuneMiniGame(*item, easy).conveyorSeconds;
     // 컨베이어 경보는 발전기 경보와 같은 시계를 쓴다. 이 장치가 울린 것만 본다.
     c.alarm = s.alarmTime > 0 && s.alarmSource == m.source && !s.Flag("alarm.generator");
     c.blueKey = GameKeyBindings::Name(inputAdapter.keys[GameKeyBindings::LeftFoot]);
@@ -77,17 +80,17 @@ bool BabyDollApplication::UpdateMinigameScreens(const InputState &input, float e
     g.mini = &m;
     g.cursor = s.cursor;
     g.trackRadius = item->puzzleTrackRadius;
-    g.windowBase = item->puzzleWindow;
-    g.windowBonus = item->puzzleWindowBonus;
-    g.required = item->puzzleCount;
+    const auto tuning = LevelDesign::TuneMiniGame(*item, easy);
+    g.windowBase = tuning.window;
+    g.windowBonus = tuning.windowBonus;
+    g.required = tuning.generatorCount;
     g.drawCursor = OnlineActive();
     g.pressKey = GameKeyBindings::Name(inputAdapter.keys[GameKeyBindings::LeftFoot]);
     g.elapsed = elapsed;
     g.mouse = mouse;
     g.mouseDown = mouseDown;
   }
-  const bool shown = minigameScreens.Update(GetWidgetWorld(), frame);
+  minigameScreens.Update(GetWidgetWorld(), frame);
   // 비상등 경고음: 새 화면의 비상등이 도는 동안만 1초 루프(아트 Siren.json, 완료·취소 때 멈춤).
   audio.UpdateLoop("generator_siren", {}, minigameScreens.GeneratorSirenOn());
-  return shown;
 }

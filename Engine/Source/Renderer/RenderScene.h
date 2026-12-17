@@ -5,6 +5,7 @@
 #include "DataHub_RTB.h"
 #include "DataHub_Types.h"
 #include "Renderer/FurRendering.h"
+#include "Renderer/LocalLightGrid.h"
 #include "Renderer/ParticleRendering.h"
 #include "Renderer/SceneShadowAtlases.h"
 
@@ -67,6 +68,8 @@ struct RenderSceneLayerLightData
 	// 슬롯 0은 빈 조명이다. 인덱스 i의 ID와 조명은 슬롯 i + 1에 대응한다.
 	std::array<Hakko::DataHub::DataBoxID, RENDER_LIGHT_MAX - 1> ids{};
 	std::vector<RenderSceneLocalLight> lights;
+	// lights와 같은 순서의 조명으로 만든다. lights를 바꾸는 PrepareLocalLights와 ReleaseLightData가 함께 다시 만든다.
+	LocalLightGrid grid;
 };
 
 /**
@@ -398,15 +401,23 @@ public:
 	 */
 	FramePreparationResult PrepareFrame(const SceneView& view, const ViewportRect& viewport, float projectionAspectRatio, const SceneShadowAtlases& shadowAtlases, std::uint8_t layer);
 
-	// Hakko 메시 등록
+	// Hakko 메시와 재질 자원 등록
 private:
 	/**
-	 * DataHub 초기화 후 호출한다. 등록된 컴포넌트의 메시를 Hakko에 등록하고 이미 등록한 메시는 재사용한다.
-	 * 빈 메시 참조는 건너뛰며 에셋 경로가 비어 있거나 등록에 실패하면 false를 반환한다.
-	 * 같은 에셋 경로는 같은 메시로 취급하며 이름 조회로 등록 여부를 판단한다.
-	 * 실패 전에 등록한 메시는 유지한다. 경로 변환과 할당 실패 예외는 전파한다.
+	 * DataHub 초기화 후 호출한다. 등록된 모든 컴포넌트의 메시, 텍스처 조합, 재질 그리기 설정을 Hakko에 준비한다.
+	 * 화면 밖이나 꺼진 객체도 등록 직후 올려, 처음 보이는 프레임에 업로드가 몰리지 않게 한다. 이미 준비한 자원은 재사용한다.
+	 * 빈 메시 참조는 건너뛰며 등록에 실패하면 false를 반환한다. 실패 전에 준비한 자원은 유지한다. 경로 변환과 할당 실패 예외는 전파한다.
 	 */
-	bool PrepareStaticMeshes();
+	bool PrepareStaticMeshResources();
+
+	// 재질 자원을 준비한 때의 메시와 슬롯별 실제 재질 번호다. 0은 비어 있음이다. 메시나 재질이 바뀌면 PrepareStaticMeshResources가 다시 준비한다.
+	struct PreparedMaterialResources
+	{
+		std::uint64_t meshInstanceID = 0;
+		std::vector<std::uint64_t> materialInstanceIDs;
+	};
+	// 컴포넌트를 제거할 때 함께 지운다.
+	std::unordered_map<const StaticMeshComponent*, PreparedMaterialResources> preparedMaterialResources;
 
 	// Hakko 카메라 준비
 	/**

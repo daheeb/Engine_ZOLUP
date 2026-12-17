@@ -23,7 +23,7 @@ MenuScreens::MenuScreens()
 #undef MENU_DIR
 MenuScreens::~MenuScreens() = default;
 
-bool MenuScreens::Update(World *world, const MenuFrame &frame) {
+bool MenuScreens::Update(World *world, const MenuFrame &frame, float elapsed, const std::optional<Vector2> &cursor) {
   bool drawn = false;
   const auto update = [&](MenuPage page, auto &view) {
     const bool shownNow = frame.page == page && view.Show(world, frame);
@@ -38,6 +38,10 @@ bool MenuScreens::Update(World *world, const MenuFrame &frame) {
   update(MenuPage::KeyMapping, keyMapping);
   update(MenuPage::Guide, guide);
   const MenuPage now = drawn ? frame.page : MenuPage::None;
+  if (now != shown)
+    credits.Hide();
+  if (now == MenuPage::Title || now == MenuPage::Clear)
+    credits.Show(world, frame.fade, elapsed, cursor);
   justShown = now != MenuPage::None && now != shown;
   shown = now;
   if (drawn)
@@ -52,8 +56,13 @@ void MenuScreens::Hide() {
   settings.Hide();
   keyMapping.Hide();
   guide.Hide();
+  credits.Hide();
   shown = MenuPage::None;
   justShown = false;
+}
+
+CreditsView::InputResult MenuScreens::HandleCreditsInput(const InputState &input, const std::optional<Vector2> &cursor) {
+  return credits.HandleInput(input, cursor);
 }
 
 int MenuScreens::MenuRowAt(const Vector2 &absolute, int count) const {
@@ -93,24 +102,23 @@ bool MenuScreens::CloseAt(const Vector2 &absolute) const {
 } // namespace BabyDoll::WidgetLogic
 
 // 메인 연결: 메뉴 상태(PlayerUi)에서 이번 프레임 화면 값을 채운다. 무엇을 고르고
-// 바꿀지는 HandleWidgetMenu가 그대로 정한다. 글자는 옛 메뉴 그리기
-// (UpdateWidgetMenus)와 같게 썼다. 옛 화면을 지울 때 그쪽 글자만 지우면 된다.
-bool BabyDollApplication::UpdateMenuScreens(const InputState &input, bool menu, float fade,
-                                            const std::vector<std::string> &rows) {
+// 바꿀지는 HandleWidgetMenu가 그대로 정한다.
+void BabyDollApplication::UpdateMenuScreens(const InputState &input, bool menu, float fade,
+                                            const std::vector<std::string> &rows, float elapsed) {
   using namespace BabyDoll::WidgetLogic;
   using Bindings = GameKeyBindings;
   auto &ui = *playerUi;
   // 메뉴를 닫은 뒤 흐려지는 동안(시작 메뉴 → 게임)은 마지막 화면을 그대로 흐린다.
   // 게임이 시작되면 시작 화면 조건이 바로 풀려 Esc 메뉴 값으로 바뀌기 때문이다.
-  if (!legacyMenuUi && !menu && fade > 0 && menuScreens.Shown() != MenuPage::None) {
+  if (!menu && fade > 0 && menuScreens.Shown() != MenuPage::None) {
     MenuFrame last = menuScreens.Last();
     last.fade = fade;
-    return menuScreens.Update(GetWidgetWorld(), last);
+    menuScreens.Update(GetWidgetWorld(), last, elapsed, std::nullopt);
+    return;
   }
   const bool fresh = StartScreenOpen(), clear = progress.stage == EscapeStage::Cleared;
   MenuFrame f;
-  // 개발자 도구의 '옛 메뉴 화면'을 켜면 새 화면을 모두 내린다.
-  if (!legacyMenuUi && (menu || fade > 0))
+  if (menu || fade > 0)
     f.page = ui.screen == 1   ? MenuPage::Settings
              : ui.screen == 2 ? MenuPage::Guide
              : ui.screen == 3 ? MenuPage::KeyMapping
@@ -226,12 +234,12 @@ bool BabyDollApplication::UpdateMenuScreens(const InputState &input, bool menu, 
   }
   if (toastTime > 0)
     f.notice = toast;
-  const bool drawn = menuScreens.Update(GetWidgetWorld(), f);
+  menuScreens.Update(GetWidgetWorld(), f, elapsed, ui.lastCursor);
   // 새로 띄운 메뉴 화면은 위젯 층 맨 위에 붙으므로, 맵 이동 때 화면을 덮는
-  // 어둡게 칸을 다시 그 위로 올린다.
-  if (menuScreens.JustShown()) {
+  // 어둡게 칸을 다시 그 위로 올린다. 엔딩(To Be Continued)은 검게 된 화면 위에
+  // 버튼을 보여야 하므로 어둡게 칸을 메뉴 아래에 그대로 둔다.
+  if (menuScreens.JustShown() && !clear) {
     ui.levelFade.Detach();
     ui.levelFade.Attach(GetWidgetWorld());
   }
-  return drawn;
 }

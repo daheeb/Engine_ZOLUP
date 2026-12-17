@@ -117,6 +117,8 @@ struct PrototypeCheckpoint
 	std::uint64_t soundSequence = 0;
 	std::string contentRevision;
 	std::string checkpointID;
+	// 세이브 포인트 이름(장 번호와 목표 문구). 개발자 도구 목록에만 쓴다.
+	std::string label;
 	std::string scenarioState;
 	float facingYaw = 0.0f;
 	std::vector<ContentGameplaySnapshot> gameplay;
@@ -143,6 +145,10 @@ public:
 	void DrawDeveloperGui();
 	/** Tab: 개발자 도구를 켜고 끈다. 켤 때 잡힌 커서를 풀어 버튼을 누를 수 있게 하고, 끌 때 켜기 전에 잡혀 있었으면 다시 잡는다. */
 	void ToggleDeveloperTools();
+	/** 플레이어를 spot의 위치와 방향에 놓고 카메라를 그 뒤로 맞춘다. 진행 상태는 바꾸지 않는다. */
+	void PlacePlayerAt(const ContentItem& spot);
+	/** 개발자 도구: 대본 상태(장, 단계, 실행 중 줄, 플래그, 발동한 트리거)를 그린다. 플래그는 눌러서 켜고 끄는 요청을 넣는다. */
+	void DrawScenarioState();
 	/** 게임 화면에서 클릭하면 마우스를 잡아도 되는 상태면 true다. 메뉴, 읽기 화면, 일시정지 중에는 false다. */
 	bool CanCaptureOnClick() const;
 	void Shutdown() noexcept;
@@ -151,6 +157,10 @@ public:
 	// Starts a level change (LevelTransitionComponent, or a "level" trigger step).
 	// Ignored while one is already running.
 	void BeginLevelTransition(const std::string& level, const std::string& arrival, float seconds);
+	// Same fade, but the player moves inside this map (Level_Main: 1F stairs ->
+	// B1F, FloorTransitionComponent): at full black the chapter changes and the
+	// player arrives at arrival (designID, empty: the chapter's start).
+	void BeginFloorTransition(const std::string& arrival, int chapter, float seconds);
 	// Asks the Engine to open level (project-relative) next frame in place of
 	// this map; the new map's runner arrives at arrival (designID, empty: its
 	// start). Only the first request counts.
@@ -161,24 +171,25 @@ public:
 private:
 	bool HandleWidgetMenu(const InputState& input, float elapsed);
 	void UpdateWidgetMenus(const InputState& input, float elapsed);
-	// 메뉴 화면(WidgetLogic/Menu)을 띄운다. rows는 시작·Esc·클리어 메뉴 줄이다. 새 화면으로 그렸으면 true다.
-	bool UpdateMenuScreens(const InputState& input, bool menu, float fade, const std::vector<std::string>& rows);
+	// 메뉴 화면(WidgetLogic/Menu)을 띄운다. rows는 시작·Esc·클리어 메뉴 줄이다.
+	// elapsed(초)는 시작 메뉴와 클리어 화면의 이름 띠를 흘린다.
+	void UpdateMenuScreens(const InputState& input, bool menu, float fade, const std::vector<std::string>& rows, float elapsed);
 	void UpdateWidgetHud(float elapsed);
-	// 발 차례 버튼(WidgetLogic/Hud)을 HUD 페이드 fade로 맞춘다. shown이 false면 숨긴다. 새 화면이 맡았으면 true이고, false면 옛 버튼을 그린다.
-	bool UpdateFootTurnScreen(float elapsed, float fade, bool shown);
+	// 발 차례 버튼(WidgetLogic/Hud)을 HUD 페이드 fade로 맞춘다. shown이 false면 숨긴다.
+	void UpdateFootTurnScreen(float elapsed, float fade, bool shown);
 	// 초반 조작 안내(WidgetLogic/Hud/TutorialView). Start를 부르면 맵 수치 tutorialDelay 뒤에 뜨고 걸음 수에 따라 사라진다.
 	void StartTutorialGuide();
 	void UpdateTutorialScreen(float elapsed, float fade, bool shown);
-	// 후방 CCTV(WidgetLogic/Hud/RearCamView)를 HUD 페이드 fade로 맞춘다. 새 화면이 맡았으면 true이고, false면 옛 화면을 그린다.
-	bool UpdateRearCamScreen(float fade);
+	// 후방 CCTV(WidgetLogic/Hud/RearCamView)를 HUD 페이드 fade로 맞춘다.
+	void UpdateRearCamScreen(float fade);
 	// HUD 위젯을 새로 붙인 뒤, 원래 그 위에 있던 층(맵 이동 어둡게 칸, 상호작용 안내)을 다시 올린다.
 	void RaiseLayersOverHud();
 	// 연출 중 HUD 숨김(WidgetLogic/Hud/CinematicHide)을 갱신하고 HUD에 곱할 값(0~1)을 돌려준다.
 	// HUD를 고치거나 새로 더하면 기존 숨김 값에 이 값(cinematicHide.Alpha() / Hiding())을 함께 건다.
 	float UpdateCinematicHide(float elapsed);
 	void UpdateWidgetModals(const InputState& input, float elapsed);
-	// 미니게임 화면(WidgetLogic/Minigame)을 띄운다. 새 화면으로 그렸으면 true다.
-	bool UpdateMinigameScreens(const InputState& input, float elapsed);
+	// 발전기, 컨베이어 제어판 화면(WidgetLogic/Minigame)을 띄운다.
+	void UpdateMinigameScreens(const InputState& input, float elapsed);
 	// 지도 화면(WidgetLogic/Map, 안내판·팸플릿)을 띄운다. 새 화면으로 그렸으면 true다.
 	bool UpdateMapScreen(const InputState& input);
 	// Level change fade (LevelFadeAlpha) as widgets over the other HUD roots.
@@ -186,6 +197,9 @@ private:
 	// 함정(파쇄기) 사망 화면 길이. 룰 튜닝 hazardDeathSeconds.
 	float HazardDeathSeconds() const;
 	void BeginWidgetRun(bool load);
+	// 맵을 연 뒤 아직 한 번도 시작하지 않았다(타이틀 화면 그대로). 이때 게임 시작은 맵을 다시 열지 않고
+	// 다시 초기화하지도 않는다: 연 직후 상태가 곧 새 게임 상태라, 다시 열면 화면이 1~2초 멈춘다.
+	bool runUntouched = false;
 	std::unique_ptr<PlayerUi> playerUi;
 	World* GetWidgetWorld() const { return world.get(); }
 	// 온라인 협동(LAN). BabyDollOnline.cpp에 구현한다. online이 없으면 기존 로컬 플레이 그대로다.
@@ -225,6 +239,13 @@ private:
 	void FilterScenarioPatrol();
 	void CloseStairShutter();
 	void EnterBasementChapter();
+	// B1F patrol route and speeds (EnterBasementChapter, and a chapter 2 checkpoint restore).
+	void ApplyBasementPatrol();
+	// patrol|<spec>: a placed PatrolRoute ID or a comma list of point IDs. Remembers spec in the scenario state for checkpoints.
+	void ApplyScenarioPatrolRoute(const std::string& spec);
+	// cm from Stitch to the edge of a door's box (QA 1F-05: a wide barrier or a door hinged at one end is reached long before its pivot).
+	float StitchDoorGap(const ContentGameplayBinding& binding) const;
+	void FinishFloorTransition();
 	std::unique_ptr<ScenarioStitchActors> scenarioStitches;
 	bool LoadCharacterContent();
 	bool BuildPlayerCharacter();
@@ -274,7 +295,8 @@ private:
 	/** 상호작용 안내(흰 점·키 안내)를 붙일 대상의 월드 위치다. 대상이 없으면 nullopt다. */
 	std::optional<Vector3> InteractionAnchor(const InteractionTarget& target) const;
 	void SaveCheckpoint(bool writeDisk = true);
-	bool LoadCheckpoint();
+	// path(CheckpointPath() 같은 프로젝트 상대 경로)의 저장을 검사하고 복구한다. 맵이 다르거나 설 수 없으면 false다.
+	bool LoadCheckpoint(const std::string& path);
 	void SetCaptured(bool captured);
 	void ResetRun(bool clearSaved = true);
 	void ClearCheckpointFile();
@@ -327,6 +349,10 @@ private:
 				void RestoreContentGameplay(const std::vector<ContentGameplaySnapshot>& states);
 	bool ValidateContentPlay(std::string& error,bool requirePlayer=true) const;
 	std::string CheckpointPath() const;
+	// 개발자 도구 세이브 포인트 폴더(맵 지문마다 하나)와 그 안에 지금 checkpoint를 지점 파일로 쓰기, 목록 다시 읽기.
+	std::string DevCheckpointFolder() const;
+	void SaveDevCheckpoint();
+	void RefreshDevCheckpoints();
 	ContentSceneState* contentScene = nullptr;
 	std::map<std::string,float> nativeRuleOverrides;
 	std::unique_ptr<ContentSceneState> nativeScene;
@@ -354,6 +380,7 @@ private:
 	// chapters: startChapter 1 and no nextLevel.
 	int mapStartChapter = 1;
 	std::string mapNextLevel, mapFirstLevel;
+	bool CanReopenFirstLevel() const;
 	bool arrivalPending = false; // loaded by a floor change: start without the title
 	bool levelOpenRequested = false; // RequestLevel ran: the Engine opens that map next frame
 	// World::SubscribeOpenLevelFailed; subscribed by Initialize, released by Shutdown.
@@ -361,7 +388,11 @@ private:
 	std::string arrivalID; // set when this map was loaded by a level step: where to arrive
 	// A trigger's "level|map|arrival|seconds" step: the screen fades to black,
 	// input stops, then the host loads the map (Kit/Level Transition prefab).
-	struct LevelTransitionState { std::string level, arrival; float seconds = 1, elapsed = 0; };
+	// inPlace: a floor change inside this map (BeginFloorTransition) instead of a map load.
+	struct LevelTransitionState {
+		std::string level, arrival; float seconds = 1, elapsed = 0; bool inPlace = false; int chapter = 0;
+		bool Active() const { return !level.empty() || inPlace; }
+	};
 	LevelTransitionState levelTransition;
 	float arrivalFade = 0; // fade-in left after arriving from another map
 	static constexpr float ArrivalFadeSeconds = .8f;
@@ -450,6 +481,8 @@ private:
 	// 대본이 튼 컷신이 그 객체를 움직이는 중이다(위치, 방향, 자세는 컷신이 정한다). 재생이 끝나거나 멈추면 false다.
 	bool sequenceDrivesMonster = false;
 	bool sequenceDrivesPlayer = false;
+	// 컷신이 플레이어를 움직이기 직전의 위치와 방향. 컷신이 끝나면 플레이어를 여기로 되돌린다(컷신 트랙의 고정 좌표에 남지 않게).
+	std::optional<std::pair<Vector3, float>> sequencePlayerReturn;
 	// 대본이 튼 컷신이 밝기를 정하는 맵 조명(ProximityLightComponent가 있는 연결 객체)이다. 재생 중에는 게임 근접 반응을 멈추고,
 	// 끝날 때 밝기가 0인 것은 lightoff 플래그로 넘겨받는다. 재생이 끝나거나 멈추면 비운다.
 	std::vector<ObjectID> sequenceLights;
@@ -463,8 +496,18 @@ private:
 	int ScenarioDoorBreakKnocks(const DoorComponent& door) const;
 	/** skylight|<id>|<intensity>, fog|<id>|<density>: applies the scenario's values, or the map's own once no flag asks for one (checkpoint restore). */
 	void ApplyScenarioEnvironment();
+	// Level_Main: a height fog belongs to the floor it stands on (below y -100: B1F).
+	// The other floor's fogs are off; this turns back on only the ones it turned off.
+	void ApplyFloorFog();
+	int floorFogChapter = 0;
+	std::vector<ObjectID> floorFogOff;
+	std::vector<ObjectID> floorLightsOff; // QA B1-03: point/spot lights of the floor the player is not on
 	void ChaseAfterKnock();
 	bool ScenarioContains(const ContentItem& item, const Vector3& point) const;
+	// True when the play camera sees the point: it projects inside the middle of the
+	// screen (tuning lookScreenRadius) and no collider blocking Pawn hides it.
+	// target is the looked-at item; hits inside its box count as reaching it.
+	bool ScenarioLooking(const ContentItem& target) const;
 	ContentGameplayBinding* ScenarioBinding(const std::string& id);
 	bool UseScenarioInteraction(ContentGameplayBinding& binding);
 	bool UseScenarioDoor(ContentGameplayBinding& binding, float dt);
@@ -532,6 +575,21 @@ private:
 	std::array<bool, 8> beltTowerLit{};
 	BabyDollAudio audio;
 	std::unique_ptr<CheckpointWriter> checkpointWriter;
+	// 세이브 포인트 전용. checkpointWriter의 Poll은 마지막 요청 결과만 알려 주므로 이어하기 저장과 섞지 않는다.
+	std::unique_ptr<CheckpointWriter> devCheckpointWriter;
+	// 개발자 도구 세이브 포인트: 대본 체크포인트마다 따로 남긴 저장 파일 하나.
+	struct DevCheckpointSlot { std::string label; std::string path; };
+	std::vector<DevCheckpointSlot> devCheckpoints;
+	// 저장했거나 처음 그릴 때 true. 다음에 개발자 도구를 그릴 때 폴더를 다시 읽는다.
+	bool devCheckpointsDirty = true;
+	// 비어 있지 않으면 다음 Update에서 이 경로의 세이브 포인트로 복구한다.
+	std::string devCheckpointRequest;
+	// 비어 있지 않으면 다음 Update에서 이 designID의 배치 지점으로 플레이어를 옮긴다.
+	std::string devTeleportRequest;
+	// 대본 상태 보기의 플래그, 트리거 이름 검색어다. 개발자 도구 화면에만 쓴다.
+	std::string devScenarioFilter;
+	// 개발자 도구가 넣은 대본 줄(예: "flag|power|1")이다. 다음 Update에서 실행 하나로 넣고 비운다.
+	std::vector<std::string> devScenarioRequests;
 	PrototypeInputAdapter inputAdapter;
 	InteractionPromptUi interactionPrompt;
 	BabyDoll::WidgetLogic::MinigameScreens minigameScreens;
@@ -539,11 +597,13 @@ private:
 	std::optional<Vector2> minigameMouse;
 	bool minigameMouseDown = false;
 	BabyDoll::WidgetLogic::MapPlan mapPlan;
+	bool mapTabClicked = false; // this frame's click chose a map floor tab: it does not close the map
 	BabyDoll::WidgetLogic::MapView mapView;
 	BabyDoll::WidgetLogic::MenuScreens menuScreens;
 	BabyDoll::WidgetLogic::FootTurnView footTurnScreen;
 	BabyDoll::WidgetLogic::TutorialView tutorialScreen;
 	BabyDoll::WidgetLogic::RearCamView rearCamScreen;
+	bool rearCamOverMinigame = false; // QA B1-11: CCTV re-attached over the device minigame window
 	BabyDoll::WidgetLogic::TutorialGuide tutorialGuide;
 	BabyDoll::WidgetLogic::CinematicHide cinematicHide;
 	// 대상 외곽선 요청이다. Apply가 World의 메시 컴포넌트 외곽선 값에 넣는다. 상호작용 안내는 InteractionPromptHighlightOwner 칸을 쓴다.
@@ -578,6 +638,9 @@ private:
 	std::array<std::shared_ptr<const Material>, 2> soundRingMaterials;
 	int soundRingFoot = -1;
 	CameraComponent* camera = nullptr;
+	// 타이틀 화면에서 카메라 노출에 더한 값(EV)과 그 카메라. 게임으로 넘어가면 빼서 원래 노출로 돌린다.
+	float titleExposureEV = 0.0f;
+	CameraComponent* titleExposureCamera = nullptr;
 	// 엔진이 World 갱신 뒤 이 객체의 월드 Transform으로 청취자를 정한다. World 소유이며 앱이 World보다 먼저 참조를 비운다.
 	TransformComponent* listenerTransform = nullptr;
 	PlayerMoveComponent* player = nullptr;
@@ -625,10 +688,6 @@ private:
 	GameObject* secondKeyVisual = nullptr;
 	GameObject* secondCarriedKey = nullptr;
 	PointLightComponent* caughtLight = nullptr;
-	SpotLightComponent* monsterFrontLight = nullptr;
-	PointLightComponent* monsterFrontFill = nullptr;
-	// 맵(에디터)에서 빨간 불 조명의 Enabled를 켜 두었는지. 게임은 매 프레임 조명을 켜고 끄므로 시작할 때 읽어 둔다.
-	bool monsterFrontLightPlaced = true, monsterFrontFillPlaced = true;
 	PointLightComponent* playerFillLight = nullptr;
 	/** Player local fill as authored on Player.prefab.json (standing pose). Low poses (hidden, crawling)
 	    scale its height and range down. Edits made in the inspector during Play become the new standing values. */
@@ -656,6 +715,8 @@ private:
 	std::size_t doorObstacle = 0;
 	int deaths = 0;
 	float clearTime = 0.0f;
+	// blackout|seconds|cue (the ending): the screen goes black over seconds and stays black.
+	float endingBlackout = 0.0f, endingBlackoutSeconds = 0.0f;
 	float soundPulseTime = 0.0f;
 	std::array<float, 2> footErrorTime{};
 	PrototypeCommand pending;
@@ -699,14 +760,6 @@ private:
 	bool captured = false;
 	bool justCaptured = false;
 	bool freeMove = false;
-	// 개발자 도구: 위젯 파일 미니게임 화면 대신 옛 코드 화면을 그린다. 새 화면 시험이 끝나면 옛 화면과 함께 지운다.
-	bool legacyMinigameUi = false;
-	// 개발자 도구: 위젯 파일 메뉴 화면(시작·Esc·클리어·설정·키 매핑·조작 가이드) 대신 옛 코드 화면을 그린다.
-	bool legacyMenuUi = false;
-	// 개발자 도구: 위젯 파일 HUD 화면(지금은 발 차례 버튼) 대신 옛 코드 화면을 그린다.
-	bool legacyHudUi = false;
-	// 개발자 도구: 위젯 파일 지도 화면(안내판·팸플릿) 대신 옛 코드 화면을 그린다.
-	bool legacyMapUi = false;
 	float footClipRate = 1.0f;
 	// v5 7.2·7.3 crawl/hide clips: Crawl_Enter before Hide_Idle / Crawl_Loop, Crawl_Exit after.
 	float crawlEnterRemaining = 0.0f, crawlExitRemaining = 0.0f;
@@ -730,14 +783,14 @@ private:
 	bool physicsHealthy = true;
 	bool dropPropsRequested = false;
 	bool showDebug = false;
+	// 개발자 도구를 열었을 때 화면 왼쪽의 소리 값(속도, 심장, 발소리 반경 등)을 보일지다.
+	bool showSoundValues = true;
 	// 개발자 도구를 켤 때 커서가 잡혀 있었는지다. 끌 때 되돌리는 데만 쓴다.
 	bool capturedBeforeDeveloperTools = false;
 	bool aiEnabled = true;
 	bool godMode = false;
 	// 설정: 추격 중 후방 CCTV 화면을 띄울지. 끄면 캡처도 만들지 않는다.
 	bool rearCamEnabled = true;
-	// 설정 "스티치 빨간 불"(PlayerUi::stitchRedLight). 기본 꺼짐.
-	bool stitchRedLightEnabled = false;
 	// 설정 "내려치기 화면 흔들림"(PlayerUi::smashShake). 기본 켜짐.
 	bool smashShakeEnabled = true;
 	// 설정 "플레이어 털"·"스티치 털"(PlayerUi::playerFur · stitchFur). 기본 켜짐.

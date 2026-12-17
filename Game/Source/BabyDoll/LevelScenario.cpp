@@ -118,7 +118,7 @@ auto LevelScenario::Bind(const ContentDocument &document) -> void {
         "flag",  "say",    "objective",  "stage",   "wait",   "shot",
         "spawn", "move",   "attack",     "break",   "patrol", "noise",
         "heart", "checkpoint", "chapter", "clear",  "roar", "signal", "door", "enable", "shutter", "objectiveCustom",
-        "radiosay", "skylight", "fog", "level", "smashloop", "knock", "repair", "board", "sequence",
+        "radiosay", "skylight", "fog", "level", "smashloop", "knock", "repair", "board", "sequence", "hunt", "blackout",
         // Removed light-off actions: still accepted (and ignored) so older maps load.
         "lightsout", "darken", "lightoff"};
     for (const auto &[id, item] : authored)
@@ -146,12 +146,12 @@ auto LevelScenario::Bind(const ContentDocument &document) -> void {
     for(const auto& [id,item]:authored)if(item->reusableDevice)
       for(const auto& token:LevelDesign::Split(item->activationCondition,',')) {
         auto condition=token;if(condition.starts_with("!"))condition.erase(0,1);
-        for(auto prefix:{"playerInside:","monsterInside:","shutterClosed:"})if(condition.starts_with(prefix)&&!Find(condition.substr(std::string(prefix).size())))throw std::runtime_error("Missing device condition target: "+id+" / "+token);
+        for(auto prefix:{"playerInside:","monsterInside:","shutterClosed:","looking:"})if(condition.starts_with(prefix)&&!Find(condition.substr(std::string(prefix).size())))throw std::runtime_error("Missing device condition target: "+id+" / "+token);
       }
     for(const auto&[id,item]:authored)
       for(const auto& token:LevelDesign::Split(item->unlockCondition,',')) {
         auto condition=token;if(condition.starts_with("!"))condition.erase(0,1);
-        for(auto prefix:{"playerInside:","monsterInside:","shutterClosed:","fired:"})if(condition.starts_with(prefix)&&!Find(condition.substr(std::string(prefix).size())))throw std::runtime_error("Missing door unlock condition target: "+id+" / "+token);
+        for(auto prefix:{"playerInside:","monsterInside:","shutterClosed:","fired:","looking:"})if(condition.starts_with(prefix)&&!Find(condition.substr(std::string(prefix).size())))throw std::runtime_error("Missing door unlock condition target: "+id+" / "+token);
       }
     for(const auto&[id,item]:authored){
       if(!item->ownerRoom.empty()&&(!Find(item->ownerRoom)||Find(item->ownerRoom)->role!="room"))throw std::runtime_error("Missing shutter owner room: "+id+" / "+item->ownerRoom);
@@ -259,6 +259,7 @@ auto LevelScenario::Encode() const -> std::string {
     w.EndArray();
     w.Key("alarmSource");w.String(alarmSource.c_str());
     w.Key("objectiveTarget");w.String(objectiveTarget.c_str());
+    w.Key("patrolRoute");w.String(patrolRoute.c_str());
     w.Key("deviceMisses");w.StartObject();for(const auto&[id,count]:deviceMisses){w.Key(id.c_str());w.Int(count);}w.EndObject();
     w.Key("deviceProgress");w.StartObject();for(const auto&[id,count]:deviceProgress){w.Key(id.c_str());w.Int(count);}w.EndObject();
     w.EndObject();
@@ -409,6 +410,7 @@ auto LevelScenario::Decode(const std::string &json) -> bool {
           perm != expected || std::any_of(t.mini.colors.begin(),t.mini.colors.end(),[](int c){return c!=0&&c!=1;}))
         return false;
       t.alarmSource.clear();t.deviceMisses.clear();t.deviceProgress.clear();
+      t.patrolRoute.clear();if(d.HasMember("patrolRoute")){if(!d["patrolRoute"].IsString())return false;t.patrolRoute=d["patrolRoute"].GetString();}
       t.objectiveTarget.clear();if(d.HasMember("objectiveTarget")){if(!d["objectiveTarget"].IsString())return false;t.objectiveTarget=d["objectiveTarget"].GetString();}
       if(d.HasMember("alarmSource")){if(!d["alarmSource"].IsString())return false;t.alarmSource=d["alarmSource"].GetString();}
       if(d.HasMember("deviceMisses")){
